@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:olimp_2_interview/core/constants/app_strings.dart';
+import 'package:olimp_2_interview/features/auth/data/secure_token_storage.dart';
 import 'package:olimp_2_interview/main.dart';
 
 import 'fakes/fake_http_adapter.dart';
@@ -209,4 +211,105 @@ void main() {
       expect(requests, isEmpty);
     },
   );
+
+  testWidgets('A failed refresh returns a signed-in user to the login form', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'login.session': '{"accessToken":"expired","refreshToken":"revoked"}',
+    });
+    final paths = <String>[];
+    await tester.pumpWidget(
+      MyApp(
+        createClient: () => fakeDio((request) async {
+          paths.add(request.uri.path);
+          return jsonResponse('{}', 401);
+        }),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final signedIn = find.text(AppStrings.signedIn);
+    expect(signedIn, findsOneWidget);
+    final client = tester.element(signedIn).read<Dio>();
+    final rejection = expectLater(
+      client.getUri(Uri.https('dummyjson.com', '/auth/products')),
+      throwsA(isA<DioException>()),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    await rejection;
+    await tester.pumpAndSettle();
+    expect(paths, ['/auth/products', '/auth/refresh']);
+    expect(signedIn, findsNothing);
+    expect(find.text(AppStrings.loginTitle), findsOneWidget);
+  });
+
+  testWidgets(
+    'A new sign-in succeeds even when clearing the expired session fails',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'login.session': '{"accessToken":"expired","refreshToken":"revoked"}',
+        'other.setting': 'keep',
+      });
+      final storage = _FailingTokenStorage();
+      final paths = <String>[];
+      const newSession =
+          '{"accessToken":"new-access","refreshToken":"new-refresh"}';
+      final app = MyApp(
+        tokenStorage: storage,
+        createClient: () => fakeDio((request) async {
+          paths.add(request.uri.path);
+          if (request.uri.path == '/auth/login') {
+            return jsonResponse(newSession, 200);
+          }
+          return jsonResponse('{}', 401);
+        }),
+      );
+      final signedIn = find.text(AppStrings.signedIn);
+
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      final client = tester.element(signedIn).read<Dio>();
+      final expired = expectLater(
+        client.getUri(Uri.https('dummyjson.com', '/auth/products')),
+        throwsA(isA<DioException>()),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(signedIn, findsNothing);
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.first, 'new-user');
+      await tester.enterText(fields.last, 'sample-password');
+      await tester.pump();
+      final submit = find.widgetWithText(FilledButton, AppStrings.signIn);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pump();
+      storage.finishClear.complete();
+      await tester.pump(const Duration(milliseconds: 1));
+      await expired;
+      await tester.pumpAndSettle();
+      expect(signedIn, findsOneWidget);
+      expect(await const FlutterSecureStorage().readAll(), {
+        'login.session': newSession,
+        'other.setting': 'keep',
+      });
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(signedIn, findsOneWidget);
+      expect(paths, ['/auth/products', '/auth/refresh', '/auth/login']);
+    },
+  );
+}
+
+class _FailingTokenStorage extends SecureTokenStorage {
+  final finishClear = Completer<void>();
+
+  @override
+  Future<void> clear() async {
+    await finishClear.future;
+    throw Exception('Secure storage unavailable');
+  }
 }

@@ -22,6 +22,10 @@ final class _RestoreSession extends LoginEvent {
   const _RestoreSession();
 }
 
+final class SessionExpired extends LoginEvent {
+  const SessionExpired();
+}
+
 final class LoginSubmitted extends LoginEvent {
   const LoginSubmitted({required this.username, required this.password});
 
@@ -36,6 +40,9 @@ final class LogoutRequested extends LoginEvent {
 class LoginBloc extends Bloc<LoginEvent, LoginState> {
   LoginBloc(this._repository) : super(LoginState.restoring) {
     on<_RestoreSession>((_, emit) => _restoreSession(emit));
+    on<SessionExpired>((_, emit) {
+      if (state != LoginState.submitting) emit(LoginState.initial);
+    });
     on<LoginSubmitted>(_onSubmitted);
     on<LogoutRequested>(_onLogoutRequested);
     add(const _RestoreSession());

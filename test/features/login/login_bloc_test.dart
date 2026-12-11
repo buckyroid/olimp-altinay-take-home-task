@@ -129,4 +129,29 @@ void main() {
     await retried;
     expect(attempts, 2);
   });
+
+  test(
+    'An expired session opens the login form and allows signing in again',
+    () async {
+      final bloc = LoginBloc(
+        FakeLoginRepository(
+          (username, password) async {},
+          onHasStoredSession: () async => true,
+        ),
+      );
+      addTearDown(bloc.close);
+      expect(await bloc.stream.first, LoginState.success);
+
+      final afterExpiry = bloc.stream.first;
+      bloc.add(const SessionExpired());
+      expect(await afterExpiry, LoginState.initial);
+
+      final signingIn = expectLater(
+        bloc.stream,
+        emitsInOrder([LoginState.submitting, LoginState.success]),
+      );
+      bloc.add(submit);
+      await signingIn;
+    },
+  );
 }

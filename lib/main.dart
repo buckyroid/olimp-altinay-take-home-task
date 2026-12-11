@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/constants/app_strings.dart';
 import 'core/network/api_client.dart';
 import 'core/theme/app_colors.dart';
+import 'features/auth/data/auth_interceptor.dart';
 import 'features/auth/data/secure_token_storage.dart';
 import 'features/login/bloc/login_bloc.dart';
 import 'features/login/data/login_repository.dart';
@@ -37,7 +38,22 @@ class MyApp extends StatelessWidget {
           dispose: (repository) => repository.dispose(),
         ),
         BlocProvider<LoginBloc>(
-          create: (context) => LoginBloc(context.read<LoginRepository>()),
+          lazy: false,
+          create: (context) {
+            final dio = context.read<Dio>();
+            final repository = context.read<LoginRepository>();
+            final bloc = LoginBloc(repository);
+            dio.interceptors.add(
+              AuthInterceptor(
+                dio,
+                repository,
+                onSessionExpired: () {
+                  if (!bloc.isClosed) bloc.add(const SessionExpired());
+                },
+              ),
+            );
+            return bloc;
+          },
         ),
       ],
       child: MaterialApp(
