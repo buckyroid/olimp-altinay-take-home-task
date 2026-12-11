@@ -1,5 +1,5 @@
 abstract final class AppStrings {
-  static const appTitle = 'Catalog';
+  static const appTitle = 'olimp task altinay';
 
   static const loginTitle = 'Sign in to\nthe catalog';
   static const username = 'Username';

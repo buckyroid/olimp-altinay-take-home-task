@@ -12,10 +12,10 @@ import 'features/login/data/login_repository.dart';
 import 'features/login/data/login_service.dart';
 import 'features/login/presentation/login_screen.dart';
 
-void main() => runApp(const MyApp());
+void main() => runApp(const OlimpTaskAltinayApp());
 
-class MyApp extends StatelessWidget {
-  const MyApp({
+class OlimpTaskAltinayApp extends StatelessWidget {
+  const OlimpTaskAltinayApp({
     super.key,
     this.createClient = createApiClient,
     this.tokenStorage = const SecureTokenStorage(),

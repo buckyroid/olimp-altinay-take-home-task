@@ -22,7 +22,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(const MyApp());
+      await tester.pumpWidget(const OlimpTaskAltinayApp());
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.loginTitle), findsOneWidget);
       expect(find.text(AppStrings.username), findsOneWidget);
@@ -39,7 +39,7 @@ void main() {
   testWidgets('Edited fields show and clear their own validation errors', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const OlimpTaskAltinayApp());
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     final usernameError = find.text(AppStrings.usernameRequired);
@@ -67,7 +67,7 @@ void main() {
   testWidgets('Toggling password visibility preserves the entered password', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(const OlimpTaskAltinayApp());
     await tester.pumpAndSettle();
     final password = find.byType(EditableText).last;
     EditableText field() => tester.widget<EditableText>(password);
@@ -105,7 +105,7 @@ void main() {
         200,
       );
     });
-    await tester.pumpWidget(MyApp(createClient: () => client));
+    await tester.pumpWidget(OlimpTaskAltinayApp(createClient: () => client));
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     final button = find.byType(FilledButton);
@@ -143,7 +143,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      MyApp(
+      OlimpTaskAltinayApp(
         createClient: () => fakeDio(
           (_) async => jsonResponse(
             '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
@@ -165,7 +165,7 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
-      MyApp(
+      OlimpTaskAltinayApp(
         createClient: () => fakeDio(
           (_) async => fail('Restoring a stored session should not call login'),
         ),
@@ -185,7 +185,7 @@ void main() {
         'other.setting': 'keep',
       });
       final requests = <Uri>[];
-      final app = MyApp(
+      final app = OlimpTaskAltinayApp(
         createClient: () => fakeDio((request) async {
           requests.add(request.uri);
           return jsonResponse('{}', 503);
@@ -220,7 +220,7 @@ void main() {
     });
     final paths = <String>[];
     await tester.pumpWidget(
-      MyApp(
+      OlimpTaskAltinayApp(
         createClient: () => fakeDio((request) async {
           paths.add(request.uri.path);
           return jsonResponse('{}', 401);
@@ -254,7 +254,7 @@ void main() {
       final paths = <String>[];
       const newSession =
           '{"accessToken":"new-access","refreshToken":"new-refresh"}';
-      final app = MyApp(
+      final app = OlimpTaskAltinayApp(
         tokenStorage: storage,
         createClient: () => fakeDio((request) async {
           paths.add(request.uri.path);
