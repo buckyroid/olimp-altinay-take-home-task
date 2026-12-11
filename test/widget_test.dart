@@ -1,30 +1,315 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:async';
 
+import 'package:dio/dio.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:olimp_2_interview/core/constants/app_strings.dart';
+import 'package:olimp_2_interview/features/auth/data/secure_token_storage.dart';
 import 'package:olimp_2_interview/main.dart';
 
+import 'fakes/fake_http_adapter.dart';
+
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets(
+    'The sign-in fields and button are visible on a small screen after scrolling',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 560);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.loginTitle), findsOneWidget);
+      expect(find.text(AppStrings.username), findsOneWidget);
+      expect(find.text(AppStrings.password), findsOneWidget);
+
+      final submit = find.widgetWithText(FilledButton, AppStrings.signIn);
+      await tester.ensureVisible(submit);
+      expect(submit.hitTestable(), findsOneWidget);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Edited fields show and clear their own validation errors', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    final usernameError = find.text(AppStrings.usernameRequired);
+    final passwordError = find.text(AppStrings.passwordRequired);
+    expect(usernameError, findsNothing);
+    expect(passwordError, findsNothing);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.enterText(fields.first, '   ');
+    await tester.pumpAndSettle();
+    expect(usernameError, findsOneWidget);
+    expect(passwordError, findsNothing);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.enterText(fields.first, 'emilys');
+    await tester.enterText(fields.last, 'x');
+    await tester.enterText(fields.last, '');
+    await tester.pumpAndSettle();
+    expect(usernameError, findsNothing);
+    expect(passwordError, findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.enterText(fields.last, 'x');
+    await tester.pumpAndSettle();
+    expect(passwordError, findsNothing);
   });
+
+  testWidgets('Toggling password visibility preserves the entered password', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final password = find.byType(EditableText).last;
+    EditableText field() => tester.widget<EditableText>(password);
+    expect(field().obscureText, isTrue);
+    await tester.enterText(password, 'sample input');
+
+    final show = find.byTooltip(AppStrings.showPassword);
+    await tester.ensureVisible(show);
+    await tester.tap(show);
+    await tester.pump();
+    expect(field().obscureText, isFalse);
+    expect(field().controller.text, 'sample input');
+
+    await tester.tap(find.byTooltip(AppStrings.hidePassword));
+    await tester.pump();
+    expect(field().obscureText, isTrue);
+    expect(field().controller.text, 'sample input');
+  });
+
+  testWidgets('Sign-in shows progress, handles rejection, then allows retry', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final firstResponse = Completer<ResponseBody>();
+    final requests = <RequestOptions>[];
+    final client = fakeDio((request) async {
+      requests.add(request);
+      if (requests.length == 1) return firstResponse.future;
+      return jsonResponse(
+        '{"accessToken":"test-access","refreshToken":"test-refresh"}',
+        200,
+      );
+    });
+    await tester.pumpWidget(MyApp(createClient: () => client));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    final button = find.byType(FilledButton);
+
+    await tester.enterText(fields.first, '  sample-user  ');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    await tester.enterText(fields.last, 'invalid');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.text(AppStrings.signingIn), findsOneWidget);
+    firstResponse.complete(
+      jsonResponse('{"message":"Invalid credentials"}', 400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.invalidCredentials), findsOneWidget);
+
+    await tester.enterText(fields.last, ' corrected ');
+    await tester.pump();
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(2));
+    expect(requests.last.data, containsPair('username', 'sample-user'));
+    expect(requests.last.data, containsPair('password', ' corrected '));
+    expect(find.text(AppStrings.signedIn), findsOneWidget);
+    expect(fields, findsNothing);
+  });
+
+  testWidgets('Reopening the app restores the session without a new login', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MyApp(
+        createClient: () => fakeDio(
+          (_) async => jsonResponse(
+            '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
+            200,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'sample-user');
+    await tester.enterText(fields.last, 'sample-password');
+    await tester.pump();
+    final submit = find.byType(FilledButton);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.signedIn), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      MyApp(
+        createClient: () => fakeDio(
+          (_) async => fail('Restoring a stored session should not call login'),
+        ),
+      ),
+    );
+    expect(fields, findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.signedIn), findsOneWidget);
+  });
+
+  testWidgets(
+    'Signing out clears the session and keeps it closed after restart',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'login.session':
+            '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
+        'other.setting': 'keep',
+      });
+      final requests = <Uri>[];
+      final app = MyApp(
+        createClient: () => fakeDio((request) async {
+          requests.add(request.uri);
+          return jsonResponse('{}', 503);
+        }),
+      );
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+
+      final signOut = find.widgetWithText(OutlinedButton, AppStrings.signOut);
+      await tester.ensureVisible(signOut);
+      await tester.tap(signOut);
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.loginTitle), findsOneWidget);
+      expect(await const FlutterSecureStorage().readAll(), {
+        'other.setting': 'keep',
+      });
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.loginTitle), findsOneWidget);
+      expect(signOut, findsNothing);
+      expect(requests, isEmpty);
+    },
+  );
+
+  testWidgets('A failed refresh returns a signed-in user to the login form', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'login.session': '{"accessToken":"expired","refreshToken":"revoked"}',
+    });
+    final paths = <String>[];
+    await tester.pumpWidget(
+      MyApp(
+        createClient: () => fakeDio((request) async {
+          paths.add(request.uri.path);
+          return jsonResponse('{}', 401);
+        }),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final signedIn = find.text(AppStrings.signedIn);
+    expect(signedIn, findsOneWidget);
+    final client = tester.element(signedIn).read<Dio>();
+    final rejection = expectLater(
+      client.getUri(Uri.https('dummyjson.com', '/auth/products')),
+      throwsA(isA<DioException>()),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    await rejection;
+    await tester.pumpAndSettle();
+    expect(paths, ['/auth/products', '/auth/refresh']);
+    expect(signedIn, findsNothing);
+    expect(find.text(AppStrings.loginTitle), findsOneWidget);
+  });
+
+  testWidgets(
+    'A new sign-in succeeds even when clearing the expired session fails',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'login.session': '{"accessToken":"expired","refreshToken":"revoked"}',
+        'other.setting': 'keep',
+      });
+      final storage = _FailingTokenStorage();
+      final paths = <String>[];
+      const newSession =
+          '{"accessToken":"new-access","refreshToken":"new-refresh"}';
+      final app = MyApp(
+        tokenStorage: storage,
+        createClient: () => fakeDio((request) async {
+          paths.add(request.uri.path);
+          if (request.uri.path == '/auth/login') {
+            return jsonResponse(newSession, 200);
+          }
+          return jsonResponse('{}', 401);
+        }),
+      );
+      final signedIn = find.text(AppStrings.signedIn);
+
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      final client = tester.element(signedIn).read<Dio>();
+      final expired = expectLater(
+        client.getUri(Uri.https('dummyjson.com', '/auth/products')),
+        throwsA(isA<DioException>()),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(signedIn, findsNothing);
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.first, 'new-user');
+      await tester.enterText(fields.last, 'sample-password');
+      await tester.pump();
+      final submit = find.widgetWithText(FilledButton, AppStrings.signIn);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pump();
+      storage.finishClear.complete();
+      await tester.pump(const Duration(milliseconds: 1));
+      await expired;
+      await tester.pumpAndSettle();
+      expect(signedIn, findsOneWidget);
+      expect(await const FlutterSecureStorage().readAll(), {
+        'login.session': newSession,
+        'other.setting': 'keep',
+      });
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(signedIn, findsOneWidget);
+      expect(paths, ['/auth/products', '/auth/refresh', '/auth/login']);
+    },
+  );
+}
+
+class _FailingTokenStorage extends SecureTokenStorage {
+  final finishClear = Completer<void>();
+
+  @override
+  Future<void> clear() async {
+    await finishClear.future;
+    throw Exception('Secure storage unavailable');
+  }
 }
