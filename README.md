@@ -4,14 +4,13 @@ Altinay EFE TOKAC's take home task implementation for OLIMP.
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+After cloning, install the dependencies and generate the JSON serializers from the project root.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter pub get
+dart run build_runner build
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Run `dart run build_runner build` again after changing a JSON-serializable model.
+With an Android or iOS device or emulator connected, use `flutter run` to launch the app.
+Run the tests with `flutter test`.
