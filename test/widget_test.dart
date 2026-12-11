@@ -1,18 +1,42 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:olimp_2_interview/core/constants/app_strings.dart';
+import 'package:olimp_2_interview/features/auth/data/login_tokens.dart';
 import 'package:olimp_2_interview/features/auth/data/secure_token_storage.dart';
+import 'package:olimp_2_interview/features/login/presentation/login_screen.dart';
 import 'package:olimp_2_interview/main.dart';
 
 import 'fakes/fake_http_adapter.dart';
+import 'helpers/test_app.dart';
+
+ResponseBody _catalogPage() => jsonResponse(
+  '{"products":[{"id":1,"title":"Test product","price":9.99}],"skip":0,"limit":20,"total":1}',
+  200,
+);
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  testWidgets('The login screen stays mounted while checking for a session', (
+    tester,
+  ) async {
+    final storage = _PendingReadStorage();
+    await tester.pumpWidget(buildTestApp(tokenStorage: storage));
+    await tester.pump();
+    final login = find.byType(LoginScreen);
+    final initialScreen = tester.element(login);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+
+    storage.result.complete(null);
+    await tester.pumpAndSettle();
+    expect(tester.element(login), same(initialScreen));
+    expect(find.byType(TextFormField), findsNWidgets(2));
+  });
 
   testWidgets(
     'The sign-in fields and button are visible on a small screen after scrolling',
@@ -99,13 +123,14 @@ void main() {
     final requests = <RequestOptions>[];
     final client = fakeDio((request) async {
       requests.add(request);
+      if (request.uri.path == '/auth/products') return _catalogPage();
       if (requests.length == 1) return firstResponse.future;
       return jsonResponse(
         '{"accessToken":"test-access","refreshToken":"test-refresh"}',
         200,
       );
     });
-    await tester.pumpWidget(OlimpTaskAltinayApp(createClient: () => client));
+    await tester.pumpWidget(buildTestApp(createClient: () => client));
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     final button = find.byType(FilledButton);
@@ -132,10 +157,14 @@ void main() {
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(requests, hasLength(2));
-    expect(requests.last.data, containsPair('username', 'sample-user'));
-    expect(requests.last.data, containsPair('password', ' corrected '));
-    expect(find.text(AppStrings.signedIn), findsOneWidget);
+    expect(requests.map((request) => request.uri.path), [
+      '/auth/login',
+      '/auth/login',
+      '/auth/products',
+    ]);
+    expect(requests[1].data, containsPair('username', 'sample-user'));
+    expect(requests[1].data, containsPair('password', ' corrected '));
+    expect(find.text(AppStrings.products), findsOneWidget);
     expect(fields, findsNothing);
   });
 
@@ -143,12 +172,14 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      OlimpTaskAltinayApp(
+      buildTestApp(
         createClient: () => fakeDio(
-          (_) async => jsonResponse(
-            '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
-            200,
-          ),
+          (request) async => request.uri.path == '/auth/products'
+              ? _catalogPage()
+              : jsonResponse(
+                  '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
+                  200,
+                ),
         ),
       ),
     );
@@ -161,19 +192,21 @@ void main() {
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(find.text(AppStrings.signedIn), findsOneWidget);
+    expect(find.text(AppStrings.products), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
-      OlimpTaskAltinayApp(
-        createClient: () => fakeDio(
-          (_) async => fail('Restoring a stored session should not call login'),
-        ),
+      buildTestApp(
+        createClient: () => fakeDio((request) async {
+          expect(request.uri.path, '/auth/products');
+          expect(request.headers['Authorization'], 'Bearer saved-access');
+          return _catalogPage();
+        }),
       ),
     );
     expect(fields, findsNothing);
     await tester.pumpAndSettle();
-    expect(find.text(AppStrings.signedIn), findsOneWidget);
+    expect(find.text(AppStrings.products), findsOneWidget);
   });
 
   testWidgets(
@@ -185,18 +218,19 @@ void main() {
         'other.setting': 'keep',
       });
       final requests = <Uri>[];
-      final app = OlimpTaskAltinayApp(
+      final app = buildTestApp(
         createClient: () => fakeDio((request) async {
           requests.add(request.uri);
-          return jsonResponse('{}', 503);
+          return _catalogPage();
         }),
       );
       await tester.pumpWidget(app);
       await tester.pumpAndSettle();
 
-      final signOut = find.widgetWithText(OutlinedButton, AppStrings.signOut);
-      await tester.ensureVisible(signOut);
-      await tester.tap(signOut);
+      final account = find.byTooltip(AppStrings.account);
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppStrings.signOut));
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.loginTitle), findsOneWidget);
       expect(await const FlutterSecureStorage().readAll(), {
@@ -207,8 +241,8 @@ void main() {
       await tester.pumpWidget(app);
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.loginTitle), findsOneWidget);
-      expect(signOut, findsNothing);
-      expect(requests, isEmpty);
+      expect(account, findsNothing);
+      expect(requests.map((uri) => uri.path), ['/auth/products']);
     },
   );
 
@@ -220,7 +254,7 @@ void main() {
     });
     final paths = <String>[];
     await tester.pumpWidget(
-      OlimpTaskAltinayApp(
+      buildTestApp(
         createClient: () => fakeDio((request) async {
           paths.add(request.uri.path);
           return jsonResponse('{}', 401);
@@ -228,18 +262,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final signedIn = find.text(AppStrings.signedIn);
-    expect(signedIn, findsOneWidget);
-    final client = tester.element(signedIn).read<Dio>();
-    final rejection = expectLater(
-      client.getUri(Uri.https('dummyjson.com', '/auth/products')),
-      throwsA(isA<DioException>()),
-    );
-    await tester.pump(const Duration(milliseconds: 1));
-    await rejection;
-    await tester.pumpAndSettle();
     expect(paths, ['/auth/products', '/auth/refresh']);
-    expect(signedIn, findsNothing);
+    expect(find.text(AppStrings.products), findsNothing);
     expect(find.text(AppStrings.loginTitle), findsOneWidget);
   });
 
@@ -254,28 +278,24 @@ void main() {
       final paths = <String>[];
       const newSession =
           '{"accessToken":"new-access","refreshToken":"new-refresh"}';
-      final app = OlimpTaskAltinayApp(
+      final app = buildTestApp(
         tokenStorage: storage,
         createClient: () => fakeDio((request) async {
           paths.add(request.uri.path);
           if (request.uri.path == '/auth/login') {
             return jsonResponse(newSession, 200);
           }
+          if (request.headers['Authorization'] == 'Bearer new-access') {
+            return _catalogPage();
+          }
           return jsonResponse('{}', 401);
         }),
       );
-      final signedIn = find.text(AppStrings.signedIn);
+      final products = find.text(AppStrings.products);
 
       await tester.pumpWidget(app);
       await tester.pumpAndSettle();
-      final client = tester.element(signedIn).read<Dio>();
-      final expired = expectLater(
-        client.getUri(Uri.https('dummyjson.com', '/auth/products')),
-        throwsA(isA<DioException>()),
-      );
-      await tester.pump(const Duration(milliseconds: 1));
-      await tester.pump();
-      expect(signedIn, findsNothing);
+      expect(products, findsNothing);
       final fields = find.byType(TextFormField);
       expect(fields, findsNWidgets(2));
       await tester.enterText(fields.first, 'new-user');
@@ -287,9 +307,8 @@ void main() {
       await tester.pump();
       storage.finishClear.complete();
       await tester.pump(const Duration(milliseconds: 1));
-      await expired;
       await tester.pumpAndSettle();
-      expect(signedIn, findsOneWidget);
+      expect(products, findsOneWidget);
       expect(await const FlutterSecureStorage().readAll(), {
         'login.session': newSession,
         'other.setting': 'keep',
@@ -298,10 +317,23 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(app);
       await tester.pumpAndSettle();
-      expect(signedIn, findsOneWidget);
-      expect(paths, ['/auth/products', '/auth/refresh', '/auth/login']);
+      expect(products, findsOneWidget);
+      expect(paths, [
+        '/auth/products',
+        '/auth/refresh',
+        '/auth/login',
+        '/auth/products',
+        '/auth/products',
+      ]);
     },
   );
+}
+
+class _PendingReadStorage extends SecureTokenStorage {
+  final result = Completer<LoginTokens?>();
+
+  @override
+  Future<LoginTokens?> read() => result.future;
 }
 
 class _FailingTokenStorage extends SecureTokenStorage {

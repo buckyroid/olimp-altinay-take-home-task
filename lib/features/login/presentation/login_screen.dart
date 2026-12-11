@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../bloc/login_bloc.dart';
 import 'widgets/login_form.dart';
@@ -46,12 +45,14 @@ class LoginScreen extends StatelessWidget {
                             Padding(
                               padding: EdgeInsets.fromLTRB(24, 20, 24, 32 + MediaQuery.paddingOf(context).bottom),
                               child: BlocBuilder<LoginBloc, LoginState>(
-                                builder: (context, state) => switch (state) {
-                                  LoginState.restoring => const Center(child: CircularProgressIndicator()),
-                                  LoginState.signedIn ||
-                                  LoginState.signingOut ||
-                                  LoginState.signOutFailure => _SignedInPanel(state: state),
-                                  _ => LoginForm(state: state),
+                                builder: (_, state) {
+                                  if (state == LoginState.restoring ||
+                                      state.hasSession) {
+                                    return const Center(
+                                      child: CircularProgressIndicator(),
+                                    );
+                                  }
+                                  return LoginForm(state: state);
                                 },
                               ),
                             ),
@@ -66,41 +67,6 @@ class LoginScreen extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _SignedInPanel extends StatelessWidget {
-  const _SignedInPanel({required this.state});
-
-  final LoginState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final signingOut = state == LoginState.signingOut;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          liveRegion: true,
-          header: true,
-          child: Text(AppStrings.signedIn, style: theme.textTheme.headlineMedium),
-        ),
-        const SizedBox(height: 16),
-        OutlinedButton(
-          onPressed: signingOut ? null : () => context.read<LoginBloc>().add(const LogoutRequested()),
-          child: Text(signingOut ? AppStrings.signingOut : AppStrings.signOut),
-        ),
-        if (state == LoginState.signOutFailure)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(AppStrings.signOutFailed, style: TextStyle(color: theme.colorScheme.error)),
-            ),
-          ),
-      ],
     );
   }
 }
