@@ -23,7 +23,8 @@ class LoginScreen extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, viewport) {
                 return SingleChildScrollView(
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: viewport.maxHeight),
                     child: Align(
@@ -35,7 +36,9 @@ class LoginScreen extends StatelessWidget {
                           children: [
                             if (!keyboardOpen && viewport.maxHeight > 460)
                               ConstrainedBox(
-                                constraints: BoxConstraints(maxHeight: viewport.maxHeight * .35),
+                                constraints: BoxConstraints(
+                                  maxHeight: viewport.maxHeight * .35,
+                                ),
                                 child: Image.asset(
                                   'assets/login/catalog_shelf.webp',
                                   fit: BoxFit.cover,
@@ -43,7 +46,12 @@ class LoginScreen extends StatelessWidget {
                                 ),
                               ),
                             Padding(
-                              padding: EdgeInsets.fromLTRB(24, 20, 24, 32 + MediaQuery.paddingOf(context).bottom),
+                              padding: EdgeInsets.fromLTRB(
+                                24,
+                                20,
+                                24,
+                                32 + MediaQuery.paddingOf(context).bottom,
+                              ),
                               child: BlocBuilder<LoginBloc, LoginState>(
                                 builder: (_, state) {
                                   if (state == LoginState.restoring ||
