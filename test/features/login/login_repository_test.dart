@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:olimp_2_interview/features/auth/data/secure_token_storage.dart';
@@ -15,9 +16,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  LoginRepository repositoryWithClient(Dio client) {
+  LoginRepository repositoryWithClient(
+    Dio client, {
+    SecureTokenStorage tokenStorage = storage,
+  }) {
+    final repository = LoginRepository(LoginService(client), tokenStorage);
     addTearDown(client.close);
-    return LoginRepository(LoginService(client), storage);
+    addTearDown(repository.dispose);
+    return repository;
   }
 
   Future<void> signIn(ILoginRepository repository) =>
@@ -116,4 +122,42 @@ void main() {
       });
     }
   });
+
+  test(
+    'A failed delete still removes the token pair across restarts',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'login.session': '{"accessToken":"old","refreshToken":"revoked"}',
+        'other.setting': 'keep',
+      });
+      LoginRepository open() => repositoryWithClient(
+        fakeDio((_) async => fail('Local cleanup should not call the API')),
+        tokenStorage: const SecureTokenStorage(_DeleteFailingStorage()),
+      );
+      final repository = open();
+
+      await repository.expire((await repository.access())!, () {});
+
+      expect(await const FlutterSecureStorage().readAll(), {
+        'login.session': '',
+        'other.setting': 'keep',
+      });
+      expect(await open().hasStoredSession(), isFalse);
+    },
+  );
+}
+
+class _DeleteFailingStorage extends FlutterSecureStorage {
+  const _DeleteFailingStorage();
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => throw PlatformException(code: 'delete_failed');
 }

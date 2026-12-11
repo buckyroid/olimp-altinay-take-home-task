@@ -34,6 +34,7 @@ class MyApp extends StatelessWidget {
         RepositoryProvider<LoginRepository>(
           create: (context) =>
               LoginRepository(LoginService(context.read<Dio>()), tokenStorage),
+          dispose: (repository) => repository.dispose(),
         ),
         BlocProvider<LoginBloc>(
           create: (context) => LoginBloc(context.read<LoginRepository>()),
