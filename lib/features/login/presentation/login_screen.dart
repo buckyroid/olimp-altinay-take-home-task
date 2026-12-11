@@ -1,18 +1,14 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/constants/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
+import '../bloc/login_bloc.dart';
+import 'login_view_model.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
-
-  @override
-  State<LoginScreen> createState() => _LoginScreenState();
-}
-
-class _LoginScreenState extends State<LoginScreen> {
-  bool _hidePassword = true;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +53,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                 24,
                                 32 + MediaQuery.paddingOf(context).bottom,
                               ),
-                              child: _buildForm(),
+                              child: BlocBuilder<LoginBloc, LoginState>(
+                                builder: (context, state) => switch (state) {
+                                  LoginState.restoring => const Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                  LoginState.success => Semantics(
+                                    liveRegion: true,
+                                    header: true,
+                                    child: Text(
+                                      AppStrings.signedIn,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineMedium,
+                                    ),
+                                  ),
+                                  _ => _LoginForm(state: state),
+                                },
+                              ),
                             ),
                           ],
                         ),
@@ -72,8 +85,35 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
 
-  Widget _buildForm() {
+class _LoginForm extends StatefulWidget {
+  const _LoginForm({required this.state});
+
+  final LoginState state;
+
+  @override
+  State<_LoginForm> createState() => _LoginFormState();
+}
+
+class _LoginFormState extends State<_LoginForm> {
+  static const _viewModel = LoginViewModel();
+  String _username = '';
+  String _password = '';
+  bool _hidePassword = true;
+
+  void _submit() {
+    FocusScope.of(context).unfocus();
+    context.read<LoginBloc>().add(
+      LoginSubmitted(username: _username, password: _password),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final submitting = widget.state == LoginState.submitting;
+    final canSubmit = !submitting && _viewModel.canSubmit(_username, _password);
+    final error = _viewModel.errorMessage(widget.state);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -93,7 +133,11 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 28),
         _LabeledField(
           label: AppStrings.username,
-          child: TextField(
+          child: TextFormField(
+            enabled: !submitting,
+            onChanged: (text) => setState(() => _username = text),
+            validator: _viewModel.validateUsername,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             autocorrect: false,
             enableSuggestions: false,
             autofillHints: const [AutofillHints.username],
@@ -103,7 +147,14 @@ class _LoginScreenState extends State<LoginScreen> {
         const SizedBox(height: 20),
         _LabeledField(
           label: AppStrings.password,
-          child: TextField(
+          child: TextFormField(
+            enabled: !submitting,
+            onChanged: (text) => setState(() => _password = text),
+            onFieldSubmitted: (_) {
+              if (canSubmit) _submit();
+            },
+            validator: _viewModel.validatePassword,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             obscureText: _hidePassword,
             autocorrect: false,
             enableSuggestions: false,
@@ -125,10 +176,23 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ),
         const SizedBox(height: 32),
         FilledButton(
-          onPressed: null,
+          onPressed: canSubmit ? _submit : null,
           style: FilledButton.styleFrom(
+            backgroundColor: AppColors.cobalt,
+            foregroundColor: AppColors.white,
             disabledBackgroundColor: AppColors.cobalt.withValues(alpha: 0.82),
             disabledForegroundColor: AppColors.white,
             minimumSize: const Size.fromHeight(54),
@@ -140,7 +204,7 @@ class _LoginScreenState extends State<LoginScreen> {
               fontWeight: FontWeight.w600,
             ),
           ),
-          child: const Text(AppStrings.signIn),
+          child: Text(submitting ? AppStrings.signingIn : AppStrings.signIn),
         ),
       ],
     );

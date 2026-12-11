@@ -1,9 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:olimp_2_interview/core/constants/app_strings.dart';
 import 'package:olimp_2_interview/main.dart';
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
   testWidgets(
     'The sign-in fields and button are visible on a small screen after scrolling',
     (tester) async {
@@ -13,6 +21,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
       expect(find.text(AppStrings.loginTitle), findsOneWidget);
       expect(find.text(AppStrings.username), findsOneWidget);
       expect(find.text(AppStrings.password), findsOneWidget);
@@ -25,10 +34,39 @@ void main() {
     },
   );
 
+  testWidgets('Edited fields show and clear their own validation errors', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    final usernameError = find.text(AppStrings.usernameRequired);
+    final passwordError = find.text(AppStrings.passwordRequired);
+    expect(usernameError, findsNothing);
+    expect(passwordError, findsNothing);
+
+    await tester.enterText(fields.first, '   ');
+    await tester.pumpAndSettle();
+    expect(usernameError, findsOneWidget);
+    expect(passwordError, findsNothing);
+
+    await tester.enterText(fields.first, 'emilys');
+    await tester.enterText(fields.last, 'x');
+    await tester.enterText(fields.last, '');
+    await tester.pumpAndSettle();
+    expect(usernameError, findsNothing);
+    expect(passwordError, findsOneWidget);
+
+    await tester.enterText(fields.last, 'x');
+    await tester.pumpAndSettle();
+    expect(passwordError, findsNothing);
+  });
+
   testWidgets('Toggling password visibility preserves the entered password', (
     tester,
   ) async {
     await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
     final password = find.byType(EditableText).last;
     EditableText field() => tester.widget<EditableText>(password);
     expect(field().obscureText, isTrue);
@@ -45,5 +83,100 @@ void main() {
     await tester.pump();
     expect(field().obscureText, isTrue);
     expect(field().controller.text, 'sample input');
+  });
+
+  testWidgets('Sign-in shows progress, handles rejection, then allows retry', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final firstResponse = Completer<http.Response>();
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (requests.length == 1) return firstResponse.future;
+      return http.Response(
+        '{"accessToken":"test-access","refreshToken":"test-refresh"}',
+        200,
+      );
+    });
+    await tester.pumpWidget(MyApp(createClient: () => client));
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    final button = find.byType(FilledButton);
+
+    await tester.enterText(fields.first, '  sample-user  ');
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    await tester.enterText(fields.last, 'invalid');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    expect(find.text(AppStrings.signingIn), findsOneWidget);
+    firstResponse.complete(
+      http.Response('{"message":"Invalid credentials"}', 400),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.invalidCredentials), findsOneWidget);
+
+    await tester.enterText(fields.last, ' corrected ');
+    await tester.pump();
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(2));
+    expect(
+      jsonDecode(requests.last.body),
+      containsPair('username', 'sample-user'),
+    );
+    expect(
+      jsonDecode(requests.last.body),
+      containsPair('password', ' corrected '),
+    );
+    expect(find.text(AppStrings.signedIn), findsOneWidget);
+    expect(fields, findsNothing);
+  });
+
+  testWidgets('Reopening the app restores the session without a new login', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MyApp(
+        createClient: () => MockClient(
+          (_) async => http.Response(
+            '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
+            200,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'sample-user');
+    await tester.enterText(fields.last, 'sample-password');
+    await tester.pump();
+    final submit = find.byType(FilledButton);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.signedIn), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      MyApp(
+        createClient: () => MockClient(
+          (_) async => fail('Restoring a stored session should not call login'),
+        ),
+      ),
+    );
+    expect(fields, findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.signedIn), findsOneWidget);
   });
 }
