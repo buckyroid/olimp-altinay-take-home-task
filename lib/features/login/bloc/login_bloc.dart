@@ -1,17 +1,27 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:injectable/injectable.dart';
 
 import '../data/i_login_repository.dart';
 
 enum LoginState {
   restoring,
-  initial,
+  signedOut,
   submitting,
-  success,
+  signedIn,
   signingOut,
   signOutFailure,
   invalidCredentials,
   networkFailure,
-  failure,
+  failure;
+
+  bool get hasSession =>
+      this == signedIn || this == signingOut || this == signOutFailure;
+
+  bool get canStartSignIn =>
+      this == signedOut ||
+      this == invalidCredentials ||
+      this == networkFailure ||
+      this == failure;
 }
 
 sealed class LoginEvent {
@@ -37,11 +47,12 @@ final class LogoutRequested extends LoginEvent {
   const LogoutRequested();
 }
 
+@lazySingleton
 class LoginBloc extends Bloc<LoginEvent, LoginState> {
   LoginBloc(this._repository) : super(LoginState.restoring) {
     on<_RestoreSession>((_, emit) => _restoreSession(emit));
     on<SessionExpired>((_, emit) {
-      if (state != LoginState.submitting) emit(LoginState.initial);
+      if (state != LoginState.submitting) emit(LoginState.signedOut);
     });
     on<LoginSubmitted>(_onSubmitted);
     on<LogoutRequested>(_onLogoutRequested);
@@ -50,11 +61,15 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
   final ILoginRepository _repository;
 
+  @override
+  @disposeMethod
+  Future<void> close() => super.close();
+
   Future<void> _restoreSession(Emitter<LoginState> emit) async {
     try {
       final hasSession = await _repository.hasStoredSession();
       if (state == LoginState.restoring) {
-        emit(hasSession ? LoginState.success : LoginState.initial);
+        emit(hasSession ? LoginState.signedIn : LoginState.signedOut);
       }
     } on Exception {
       if (state == LoginState.restoring) emit(LoginState.failure);
@@ -65,12 +80,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     LoginSubmitted event,
     Emitter<LoginState> emit,
   ) async {
-    if (state != LoginState.initial &&
-        state != LoginState.invalidCredentials &&
-        state != LoginState.networkFailure &&
-        state != LoginState.failure) {
-      return;
-    }
+    if (!state.canStartSignIn) return;
 
     emit(LoginState.submitting);
     try {
@@ -78,7 +88,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         username: event.username.trim(),
         password: event.password,
       );
-      emit(LoginState.success);
+      emit(LoginState.signedIn);
     } on LoginException catch (error) {
       emit(switch (error) {
         LoginException.invalidCredentials => LoginState.invalidCredentials,
@@ -94,13 +104,13 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     LogoutRequested event,
     Emitter<LoginState> emit,
   ) async {
-    if (state != LoginState.success && state != LoginState.signOutFailure) {
+    if (state != LoginState.signedIn && state != LoginState.signOutFailure) {
       return;
     }
     emit(LoginState.signingOut);
     try {
       await _repository.signOut();
-      if (state == LoginState.signingOut) emit(LoginState.initial);
+      if (state == LoginState.signingOut) emit(LoginState.signedOut);
     } on Exception {
       if (state == LoginState.signingOut) emit(LoginState.signOutFailure);
     }

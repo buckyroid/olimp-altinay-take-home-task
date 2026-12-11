@@ -48,7 +48,7 @@ class AuthInterceptor extends Interceptor {
     }
 
     try {
-      final access = await _repository.access();
+      final access = await _repository.currentSession();
       if (access == null) {
         handler.reject(
           DioException(requestOptions: options, message: 'Sign-in required.'),

@@ -136,7 +136,7 @@ void main() {
       );
       final repository = open();
 
-      await repository.expire((await repository.access())!, () {});
+      await repository.expire((await repository.currentSession())!, () {});
 
       expect(await const FlutterSecureStorage().readAll(), {
         'login.session': '',
