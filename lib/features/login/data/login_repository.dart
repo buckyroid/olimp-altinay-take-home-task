@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:injectable/injectable.dart';
 
 import '../../auth/data/login_tokens.dart';
 import '../../auth/data/secure_token_storage.dart';
@@ -7,6 +8,7 @@ import 'login_service.dart';
 import 'models/login_request.dart';
 import 'models/refresh_token_request.dart';
 
+@lazySingleton
 class LoginRepository implements ILoginRepository {
   LoginRepository(this._service, this._storage);
 
@@ -17,7 +19,7 @@ class LoginRepository implements ILoginRepository {
   bool _loaded = false;
 
   @override
-  Future<bool> hasStoredSession() async => await access() != null;
+  Future<bool> hasStoredSession() async => await currentSession() != null;
 
   @override
   Future<void> signIn({
@@ -66,7 +68,7 @@ class LoginRepository implements ILoginRepository {
     _loaded = true;
   });
 
-  Future<SessionAccess?> access() => _queueStorageTask(() async {
+  Future<SessionAccess?> currentSession() => _queueStorageTask(() async {
     if (!_loaded) {
       final tokens = await _storage.read();
       if (tokens != null) _current = SessionAccess._(tokens, CancelToken());
@@ -121,6 +123,7 @@ class LoginRepository implements ILoginRepository {
     return result;
   }
 
+  @disposeMethod
   void dispose() {
     _current?.cancelToken.cancel();
     _current = null;

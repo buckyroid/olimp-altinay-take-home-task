@@ -17,11 +17,11 @@ void main() {
     );
     addTearDown(bloc.close);
     expect(bloc.state, LoginState.restoring);
-    expect(await bloc.stream.first, LoginState.initial);
+    expect(await bloc.stream.first, LoginState.signedOut);
 
     final states = expectLater(
       bloc.stream,
-      emitsInOrder([LoginState.submitting, LoginState.success]),
+      emitsInOrder([LoginState.submitting, LoginState.signedIn]),
     );
     bloc.add(submit);
     await states;
@@ -37,7 +37,7 @@ void main() {
       }),
     );
     addTearDown(bloc.close);
-    expect(await bloc.stream.first, LoginState.initial);
+    expect(await bloc.stream.first, LoginState.signedOut);
 
     final firstAttempt = expectLater(
       bloc.stream,
@@ -48,7 +48,7 @@ void main() {
 
     final retry = expectLater(
       bloc.stream,
-      emitsInOrder([LoginState.submitting, LoginState.success]),
+      emitsInOrder([LoginState.submitting, LoginState.signedIn]),
     );
     bloc.add(submit);
     await retry;
@@ -78,7 +78,7 @@ void main() {
     pending.complete();
     await tester.pump();
 
-    expect(bloc.state, LoginState.success);
+    expect(bloc.state, LoginState.signedIn);
     expect(calls, 1);
   });
 
@@ -94,7 +94,7 @@ void main() {
 
     final retry = expectLater(
       bloc.stream,
-      emitsInOrder([LoginState.submitting, LoginState.success]),
+      emitsInOrder([LoginState.submitting, LoginState.signedIn]),
     );
     bloc.add(submit);
     await retry;
@@ -112,7 +112,7 @@ void main() {
       ),
     );
     addTearDown(bloc.close);
-    expect(await bloc.stream.first, LoginState.success);
+    expect(await bloc.stream.first, LoginState.signedIn);
 
     final failed = expectLater(
       bloc.stream,
@@ -123,7 +123,7 @@ void main() {
 
     final retried = expectLater(
       bloc.stream,
-      emitsInOrder([LoginState.signingOut, LoginState.initial]),
+      emitsInOrder([LoginState.signingOut, LoginState.signedOut]),
     );
     bloc.add(const LogoutRequested());
     await retried;
@@ -140,15 +140,15 @@ void main() {
         ),
       );
       addTearDown(bloc.close);
-      expect(await bloc.stream.first, LoginState.success);
+      expect(await bloc.stream.first, LoginState.signedIn);
 
       final afterExpiry = bloc.stream.first;
       bloc.add(const SessionExpired());
-      expect(await afterExpiry, LoginState.initial);
+      expect(await afterExpiry, LoginState.signedOut);
 
       final signingIn = expectLater(
         bloc.stream,
-        emitsInOrder([LoginState.submitting, LoginState.success]),
+        emitsInOrder([LoginState.submitting, LoginState.signedIn]),
       );
       bloc.add(submit);
       await signingIn;

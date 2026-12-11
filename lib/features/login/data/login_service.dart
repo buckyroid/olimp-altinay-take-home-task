@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:injectable/injectable.dart';
 import 'package:retrofit/retrofit.dart';
 
 import '../../../core/constants/api_endpoints.dart';
@@ -9,7 +10,9 @@ import 'models/refresh_token_request.dart';
 part 'login_service.g.dart';
 
 @RestApi()
+@lazySingleton
 abstract class LoginService {
+  @factoryMethod
   factory LoginService(Dio dio) = _LoginService;
 
   @POST(ApiEndpoints.login)
