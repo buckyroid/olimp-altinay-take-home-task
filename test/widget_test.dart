@@ -1,30 +1,49 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:olimp_2_interview/core/constants/app_strings.dart';
 import 'package:olimp_2_interview/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets(
+    'The sign-in fields and button are visible on a small screen after scrolling',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 560);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const MyApp());
+      expect(find.text(AppStrings.loginTitle), findsOneWidget);
+      expect(find.text(AppStrings.username), findsOneWidget);
+      expect(find.text(AppStrings.password), findsOneWidget);
+
+      final submit = find.widgetWithText(FilledButton, AppStrings.signIn);
+      await tester.ensureVisible(submit);
+      expect(submit.hitTestable(), findsOneWidget);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Toggling password visibility preserves the entered password', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MyApp());
+    final password = find.byType(EditableText).last;
+    EditableText field() => tester.widget<EditableText>(password);
+    expect(field().obscureText, isTrue);
+    await tester.enterText(password, 'sample input');
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+    final show = find.byTooltip(AppStrings.showPassword);
+    await tester.ensureVisible(show);
+    await tester.tap(show);
     await tester.pump();
+    expect(field().obscureText, isFalse);
+    expect(field().controller.text, 'sample input');
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.byTooltip(AppStrings.hidePassword));
+    await tester.pump();
+    expect(field().obscureText, isTrue);
+    expect(field().controller.text, 'sample input');
   });
 }
