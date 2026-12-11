@@ -4,6 +4,8 @@
 *.pyc
 *.swp
 .DS_Store
+Thumbs.db
+desktop.ini
 .atom/
 .build/
 .buildlog/
@@ -11,6 +13,11 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
+
+# Local environment overrides
+.env
+.env.*
+!.env.example
 
 # IntelliJ related
 *.iml
