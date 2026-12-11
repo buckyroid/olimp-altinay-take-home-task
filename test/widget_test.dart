@@ -1,13 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:olimp_2_interview/core/constants/app_strings.dart';
 import 'package:olimp_2_interview/main.dart';
+
+import 'fakes/fake_http_adapter.dart';
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -93,12 +93,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final firstResponse = Completer<http.Response>();
-    final requests = <http.Request>[];
-    final client = MockClient((request) async {
+    final firstResponse = Completer<ResponseBody>();
+    final requests = <RequestOptions>[];
+    final client = fakeDio((request) async {
       requests.add(request);
       if (requests.length == 1) return firstResponse.future;
-      return http.Response(
+      return jsonResponse(
         '{"accessToken":"test-access","refreshToken":"test-refresh"}',
         200,
       );
@@ -120,7 +120,7 @@ void main() {
     expect(tester.widget<FilledButton>(button).onPressed, isNull);
     expect(find.text(AppStrings.signingIn), findsOneWidget);
     firstResponse.complete(
-      http.Response('{"message":"Invalid credentials"}', 400),
+      jsonResponse('{"message":"Invalid credentials"}', 400),
     );
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.invalidCredentials), findsOneWidget);
@@ -131,14 +131,8 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(requests, hasLength(2));
-    expect(
-      jsonDecode(requests.last.body),
-      containsPair('username', 'sample-user'),
-    );
-    expect(
-      jsonDecode(requests.last.body),
-      containsPair('password', ' corrected '),
-    );
+    expect(requests.last.data, containsPair('username', 'sample-user'));
+    expect(requests.last.data, containsPair('password', ' corrected '));
     expect(find.text(AppStrings.signedIn), findsOneWidget);
     expect(fields, findsNothing);
   });
@@ -148,8 +142,8 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MyApp(
-        createClient: () => MockClient(
-          (_) async => http.Response(
+        createClient: () => fakeDio(
+          (_) async => jsonResponse(
             '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
             200,
           ),
@@ -170,7 +164,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
       MyApp(
-        createClient: () => MockClient(
+        createClient: () => fakeDio(
           (_) async => fail('Restoring a stored session should not call login'),
         ),
       ),

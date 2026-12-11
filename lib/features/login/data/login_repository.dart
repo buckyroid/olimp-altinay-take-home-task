@@ -1,6 +1,10 @@
+import 'package:dio/dio.dart';
+
+import '../../auth/data/login_tokens.dart';
+import '../../auth/data/secure_token_storage.dart';
 import 'i_login_repository.dart';
 import 'login_service.dart';
-import 'secure_token_storage.dart';
+import 'models/login_request.dart';
 
 class LoginRepository implements ILoginRepository {
   LoginRepository(this._service, this._storage);
@@ -16,12 +20,32 @@ class LoginRepository implements ILoginRepository {
     required String username,
     required String password,
   }) async {
-    final tokens = await _service.signIn(
-      username: username,
-      password: password,
+    final tokens = await _requestLoginTokens(
+      LoginRequest(username: username, password: password),
     );
     await _storage.save(tokens);
   }
 
-  void close() => _service.close();
+  Future<LoginTokens> _requestLoginTokens(LoginRequest request) async {
+    try {
+      return await _service.signIn(request);
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      if (status == 400 || status == 401) {
+        throw LoginException.invalidCredentials;
+      }
+      throw switch (error.type) {
+        DioExceptionType.connectionError ||
+        DioExceptionType.connectionTimeout ||
+        DioExceptionType.sendTimeout ||
+        DioExceptionType.receiveTimeout ||
+        DioExceptionType.badCertificate => LoginException.network,
+        _ => LoginException.service,
+      };
+    } on FormatException {
+      throw LoginException.service;
+    } on TypeError {
+      throw LoginException.service;
+    }
+  }
 }

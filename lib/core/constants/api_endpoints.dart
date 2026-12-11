@@ -1,5 +1,7 @@
 abstract final class ApiEndpoints {
-  static const _host = 'dummyjson.com';
-
-  static final login = Uri.https(_host, '/auth/login');
+  static const baseUrl = 'https://dummyjson.com';
+  static const login = '/auth/login';
+  static const refresh = '/auth/refresh';
 }
+
+const requiresAuthKey = 'requiresAuth';

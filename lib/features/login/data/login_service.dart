@@ -1,52 +1,25 @@
-import 'dart:async';
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart';
+import 'package:retrofit/retrofit.dart';
 
 import '../../../core/constants/api_endpoints.dart';
-import 'i_login_repository.dart';
-import 'login_tokens.dart';
+import '../../auth/data/login_tokens.dart';
+import 'models/login_request.dart';
+import 'models/refresh_token_request.dart';
 
-class LoginService {
-  LoginService(this._client);
+part 'login_service.g.dart';
 
-  final http.Client _client;
+@RestApi()
+abstract class LoginService {
+  factory LoginService(Dio dio) = _LoginService;
 
-  Future<LoginTokens> signIn({
-    required String username,
-    required String password,
-  }) async {
-    final http.Response response;
-    try {
-      response = await _client
-          .post(
-            ApiEndpoints.login,
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-            body: jsonEncode({'username': username, 'password': password}),
-          )
-          .timeout(const Duration(seconds: 15));
-    } on http.ClientException {
-      throw LoginException.network;
-    } on TimeoutException {
-      throw LoginException.network;
-    }
+  @POST(ApiEndpoints.login)
+  @Extra({requiresAuthKey: false})
+  Future<LoginTokens> signIn(@Body() LoginRequest request);
 
-    if (response.statusCode == 400 || response.statusCode == 401) {
-      throw LoginException.invalidCredentials;
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw LoginException.service;
-    }
-
-    try {
-      return LoginTokens.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
-    } on FormatException {
-      throw LoginException.service;
-    }
-  }
-
-  void close() => _client.close();
+  @POST(ApiEndpoints.refresh)
+  @Extra({requiresAuthKey: false})
+  Future<LoginTokens> refresh(
+    @Body() RefreshTokenRequest request, {
+    @CancelRequest() required CancelToken cancelToken,
+  });
 }
