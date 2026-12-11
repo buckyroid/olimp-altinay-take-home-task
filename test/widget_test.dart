@@ -173,4 +173,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(AppStrings.signedIn), findsOneWidget);
   });
+
+  testWidgets(
+    'Signing out clears the session and keeps it closed after restart',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'login.session':
+            '{"accessToken":"saved-access","refreshToken":"saved-refresh"}',
+        'other.setting': 'keep',
+      });
+      final requests = <Uri>[];
+      final app = MyApp(
+        createClient: () => fakeDio((request) async {
+          requests.add(request.uri);
+          return jsonResponse('{}', 503);
+        }),
+      );
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+
+      final signOut = find.widgetWithText(OutlinedButton, AppStrings.signOut);
+      await tester.ensureVisible(signOut);
+      await tester.tap(signOut);
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.loginTitle), findsOneWidget);
+      expect(await const FlutterSecureStorage().readAll(), {
+        'other.setting': 'keep',
+      });
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(app);
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.loginTitle), findsOneWidget);
+      expect(signOut, findsNothing);
+      expect(requests, isEmpty);
+    },
+  );
 }

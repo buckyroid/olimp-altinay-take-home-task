@@ -48,4 +48,7 @@ class LoginRepository implements ILoginRepository {
       throw LoginException.service;
     }
   }
+
+  @override
+  Future<void> signOut() => _storage.clear();
 }

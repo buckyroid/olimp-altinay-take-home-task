@@ -7,6 +7,8 @@ enum LoginState {
   initial,
   submitting,
   success,
+  signingOut,
+  signOutFailure,
   invalidCredentials,
   networkFailure,
   failure,
@@ -27,24 +29,28 @@ final class LoginSubmitted extends LoginEvent {
   final String password;
 }
 
+final class LogoutRequested extends LoginEvent {
+  const LogoutRequested();
+}
+
 class LoginBloc extends Bloc<LoginEvent, LoginState> {
   LoginBloc(this._repository) : super(LoginState.restoring) {
-    on<_RestoreSession>(_onRestoreSession);
+    on<_RestoreSession>((_, emit) => _restoreSession(emit));
     on<LoginSubmitted>(_onSubmitted);
+    on<LogoutRequested>(_onLogoutRequested);
     add(const _RestoreSession());
   }
 
   final ILoginRepository _repository;
 
-  Future<void> _onRestoreSession(
-    _RestoreSession event,
-    Emitter<LoginState> emit,
-  ) async {
+  Future<void> _restoreSession(Emitter<LoginState> emit) async {
     try {
       final hasSession = await _repository.hasStoredSession();
-      emit(hasSession ? LoginState.success : LoginState.initial);
+      if (state == LoginState.restoring) {
+        emit(hasSession ? LoginState.success : LoginState.initial);
+      }
     } on Exception {
-      emit(LoginState.failure);
+      if (state == LoginState.restoring) emit(LoginState.failure);
     }
   }
 
@@ -52,9 +58,10 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     LoginSubmitted event,
     Emitter<LoginState> emit,
   ) async {
-    if (state == LoginState.restoring ||
-        state == LoginState.submitting ||
-        state == LoginState.success) {
+    if (state != LoginState.initial &&
+        state != LoginState.invalidCredentials &&
+        state != LoginState.networkFailure &&
+        state != LoginState.failure) {
       return;
     }
 
@@ -73,6 +80,22 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
       });
     } on Exception {
       emit(LoginState.failure);
+    }
+  }
+
+  Future<void> _onLogoutRequested(
+    LogoutRequested event,
+    Emitter<LoginState> emit,
+  ) async {
+    if (state != LoginState.success && state != LoginState.signOutFailure) {
+      return;
+    }
+    emit(LoginState.signingOut);
+    try {
+      await _repository.signOut();
+      if (state == LoginState.signingOut) emit(LoginState.initial);
+    } on Exception {
+      if (state == LoginState.signingOut) emit(LoginState.signOutFailure);
     }
   }
 }

@@ -99,4 +99,34 @@ void main() {
     bloc.add(submit);
     await retry;
   });
+
+  test('Sign-out can be retried if clearing the session fails', () async {
+    var attempts = 0;
+    final bloc = LoginBloc(
+      FakeLoginRepository(
+        (username, password) async {},
+        onHasStoredSession: () async => true,
+        onSignOut: () async {
+          if (++attempts == 1) throw Exception('Storage unavailable');
+        },
+      ),
+    );
+    addTearDown(bloc.close);
+    expect(await bloc.stream.first, LoginState.success);
+
+    final failed = expectLater(
+      bloc.stream,
+      emitsInOrder([LoginState.signingOut, LoginState.signOutFailure]),
+    );
+    bloc.add(const LogoutRequested());
+    await failed;
+
+    final retried = expectLater(
+      bloc.stream,
+      emitsInOrder([LoginState.signingOut, LoginState.initial]),
+    );
+    bloc.add(const LogoutRequested());
+    await retried;
+    expect(attempts, 2);
+  });
 }

@@ -24,8 +24,7 @@ class LoginScreen extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, viewport) {
                 return SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: viewport.maxHeight),
                     child: Align(
@@ -37,9 +36,7 @@ class LoginScreen extends StatelessWidget {
                           children: [
                             if (!keyboardOpen && viewport.maxHeight > 460)
                               ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxHeight: viewport.maxHeight * .35,
-                                ),
+                                constraints: BoxConstraints(maxHeight: viewport.maxHeight * .35),
                                 child: Image.asset(
                                   'assets/login/catalog_shelf.webp',
                                   fit: BoxFit.cover,
@@ -47,27 +44,13 @@ class LoginScreen extends StatelessWidget {
                                 ),
                               ),
                             Padding(
-                              padding: EdgeInsets.fromLTRB(
-                                24,
-                                20,
-                                24,
-                                32 + MediaQuery.paddingOf(context).bottom,
-                              ),
+                              padding: EdgeInsets.fromLTRB(24, 20, 24, 32 + MediaQuery.paddingOf(context).bottom),
                               child: BlocBuilder<LoginBloc, LoginState>(
                                 builder: (context, state) => switch (state) {
-                                  LoginState.restoring => const Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                  LoginState.success => Semantics(
-                                    liveRegion: true,
-                                    header: true,
-                                    child: Text(
-                                      AppStrings.signedIn,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium,
-                                    ),
-                                  ),
+                                  LoginState.restoring => const Center(child: CircularProgressIndicator()),
+                                  LoginState.success ||
+                                  LoginState.signingOut ||
+                                  LoginState.signOutFailure => _SignedInPanel(state: state),
                                   _ => _LoginForm(state: state),
                                 },
                               ),
@@ -83,6 +66,41 @@ class LoginScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SignedInPanel extends StatelessWidget {
+  const _SignedInPanel({required this.state});
+
+  final LoginState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final signingOut = state == LoginState.signingOut;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          liveRegion: true,
+          header: true,
+          child: Text(AppStrings.signedIn, style: theme.textTheme.headlineMedium),
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton(
+          onPressed: signingOut ? null : () => context.read<LoginBloc>().add(const LogoutRequested()),
+          child: Text(signingOut ? AppStrings.signingOut : AppStrings.signOut),
+        ),
+        if (state == LoginState.signOutFailure)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(AppStrings.signOutFailed, style: TextStyle(color: theme.colorScheme.error)),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -104,9 +122,7 @@ class _LoginFormState extends State<_LoginForm> {
 
   void _submit() {
     FocusScope.of(context).unfocus();
-    context.read<LoginBloc>().add(
-      LoginSubmitted(username: _username, password: _password),
-    );
+    context.read<LoginBloc>().add(LoginSubmitted(username: _username, password: _password));
   }
 
   @override
@@ -162,14 +178,10 @@ class _LoginFormState extends State<_LoginForm> {
             textInputAction: TextInputAction.done,
             decoration: InputDecoration(
               suffixIcon: IconButton(
-                tooltip: _hidePassword
-                    ? AppStrings.showPassword
-                    : AppStrings.hidePassword,
+                tooltip: _hidePassword ? AppStrings.showPassword : AppStrings.hidePassword,
                 onPressed: () => setState(() => _hidePassword = !_hidePassword),
                 icon: Icon(
-                  _hidePassword
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
+                  _hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                   color: AppColors.ink,
                 ),
               ),
@@ -181,10 +193,7 @@ class _LoginFormState extends State<_LoginForm> {
             padding: const EdgeInsets.only(top: 16),
             child: Semantics(
               liveRegion: true,
-              child: Text(
-                error,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
           ),
         const SizedBox(height: 32),
@@ -196,13 +205,8 @@ class _LoginFormState extends State<_LoginForm> {
             disabledBackgroundColor: AppColors.cobalt.withValues(alpha: 0.82),
             disabledForegroundColor: AppColors.white,
             minimumSize: const Size.fromHeight(54),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            textStyle: const TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w600,
-            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
           ),
           child: Text(submitting ? AppStrings.signingIn : AppStrings.signIn),
         ),
@@ -229,11 +233,7 @@ class _LabeledField extends StatelessWidget {
         ExcludeSemantics(
           child: Text(
             label,
-            style: const TextStyle(
-              color: AppColors.ink,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-            ),
+            style: const TextStyle(color: AppColors.ink, fontSize: 17, fontWeight: FontWeight.w600),
           ),
         ),
         const SizedBox(height: 8),
@@ -241,15 +241,10 @@ class _LabeledField extends StatelessWidget {
           label: label,
           child: InputDecorationTheme(
             data: InputDecorationThemeData(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 15,
-              ),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
               border: border,
               enabledBorder: border,
-              focusedBorder: border.copyWith(
-                borderSide: const BorderSide(color: AppColors.cobalt, width: 2),
-              ),
+              focusedBorder: border.copyWith(borderSide: const BorderSide(color: AppColors.cobalt, width: 2)),
             ),
             child: child,
           ),
